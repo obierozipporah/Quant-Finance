@@ -1,0 +1,452 @@
+-- Streamlined Recruitment & Onboarding Database Schema for Supabase
+-- Optimized for 3-page system: Jobs → Applicants → Onboarding
+
+-- Create recruitment schema
+CREATE SCHEMA IF NOT EXISTS recruitment;
+ALTER SCHEMA recruitment OWNER TO postgres;
+
+-- ============================================================================
+-- CORE TABLES FOR 3-PAGE SYSTEM
+-- ============================================================================
+
+-- 1. Job Posts (for jobs/page.tsx)
+CREATE TABLE recruitment.job_posts (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  title text NOT NULL,
+  description text NOT NULL,
+  requirements text,
+  department text NOT NULL,
+  location text NOT NULL,
+  employment_type text NOT NULL CHECK (employment_type = ANY (ARRAY['Full-time'::text, 'Part-time'::text, 'Contract'::text, 'Internship'::text])),
+  status text NOT NULL DEFAULT 'Active' CHECK (status = ANY (ARRAY['Active'::text, 'Inactive'::text, 'Closed'::text, 'Draft'::text])),
+  salary_min numeric,
+  salary_max numeric,
+  application_deadline date,
+  posted_by uuid NOT NULL, -- References auth.users
+  created_at timestamp with time zone DEFAULT now(),
+  updated_at timestamp with time zone DEFAULT now(),
+  CONSTRAINT job_posts_pkey PRIMARY KEY (id)
+);
+
+-- 2. Applications (for jobs/page.tsx and applicants/page.tsx)
+CREATE TABLE recruitment.applications (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  job_id uuid NOT NULL,
+  applicant_name text NOT NULL,
+  email text NOT NULL,
+  phone text,
+  resume_url text, -- Supabase Storage URL
+  cover_letter text,
+  portfolio_url text,
+  linkedin_url text,
+  status text NOT NULL DEFAULT 'applied' CHECK (status = ANY (ARRAY[
+    'applied'::text,
+    'screening'::text, 
+    'screened'::text,
+    'interview_scheduled'::text,
+    'interviewed'::text,
+    'rejected'::text,
+    'hired'::text,
+    'withdrawn'::text
+  ])),
+  screening_score integer CHECK (screening_score >= 0 AND screening_score <= 100),
+  screening_notes text,
+  years_experience integer,
+  current_position text,
+  expected_salary numeric,
+  source text CHECK (source = ANY (ARRAY['Website'::text, 'LinkedIn'::text, 'Referral'::text, 'Job Board'::text, 'Other'::text])),
+  submitted_at timestamp with time zone DEFAULT now(),
+  updated_at timestamp with time zone DEFAULT now(),
+  CONSTRAINT applications_pkey PRIMARY KEY (id),
+  CONSTRAINT applications_job_id_fkey FOREIGN KEY (job_id) REFERENCES recruitment.job_posts(id) ON DELETE CASCADE
+);
+
+-- 3. Interview Schedules (for applicants/page.tsx)
+CREATE TABLE recruitment.interview_schedules (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  application_id uuid NOT NULL,
+  scheduled_by uuid NOT NULL, -- References auth.users (HR person)
+  interview_datetime timestamp with time zone NOT NULL,
+  method text NOT NULL CHECK (method = ANY (ARRAY['Zoom'::text, 'Google Meet'::text, 'In-person'::text, 'Phone'::text])),
+  meeting_link text,
+  location text,
+  interviewer_name text NOT NULL,
+  interviewer_email text,
+  duration_minutes integer DEFAULT 60,
+  status text NOT NULL DEFAULT 'scheduled' CHECK (status = ANY (ARRAY[
+    'scheduled'::text,
+    'completed'::text,
+    'cancelled'::text,
+    'rescheduled'::text,
+    'no_show'::text
+  ])),
+  notes text,
+  feedback text,
+  recommendation text CHECK (recommendation = ANY (ARRAY['hire'::text, 'no_hire'::text, 'maybe'::text])),
+  created_at timestamp with time zone DEFAULT now(),
+  updated_at timestamp with time zone DEFAULT now(),
+  CONSTRAINT interview_schedules_pkey PRIMARY KEY (id),
+  CONSTRAINT interview_schedules_application_id_fkey FOREIGN KEY (application_id) REFERENCES recruitment.applications(id) ON DELETE CASCADE
+);
+
+-- 4. Onboarding (for onboarding/page.tsx)
+CREATE TABLE recruitment.onboarding (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  application_id uuid NOT NULL,
+  employee_name text NOT NULL,
+  job_title text NOT NULL,
+  department text NOT NULL,
+  start_date date NOT NULL,
+  manager_id uuid, -- References auth.users or employees
+  manager_name text,
+  manager_email text,
+  employment_type text NOT NULL CHECK (employment_type = ANY (ARRAY['Full-time'::text, 'Part-time'::text, 'Contract'::text])),
+  salary numeric,
+  status text NOT NULL DEFAULT 'pending' CHECK (status = ANY (ARRAY[
+    'pending'::text,
+    'in_progress'::text,
+    'completed'::text,
+    'on_hold'::text
+  ])),
+  completed_onboarding boolean DEFAULT false,
+  onboarding_progress integer DEFAULT 0 CHECK (onboarding_progress >= 0 AND onboarding_progress <= 100),
+  workspace_assigned boolean DEFAULT false,
+  equipment_provided boolean DEFAULT false,
+  system_access_granted boolean DEFAULT false,
+  orientation_completed boolean DEFAULT false,
+  buddy_assigned text,
+  notes text,
+  documents_uploaded text[], -- Array of document URLs
+  created_at timestamp with time zone DEFAULT now(),
+  updated_at timestamp with time zone DEFAULT now(),
+  CONSTRAINT onboarding_pkey PRIMARY KEY (id),
+  CONSTRAINT onboarding_application_id_fkey FOREIGN KEY (application_id) REFERENCES recruitment.applications(id) ON DELETE CASCADE
+);
+
+-- 5. Employees (created after onboarding completion)
+CREATE TABLE recruitment.employees (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  auth_user_id uuid, -- References auth.users if account created
+  onboarding_id uuid NOT NULL,
+  employee_id text UNIQUE, -- Company employee ID
+  full_name text NOT NULL,
+  email text NOT NULL UNIQUE,
+  phone text,
+  job_title text NOT NULL,
+  department text NOT NULL,
+  manager_id uuid,
+  hire_date date NOT NULL,
+  employment_status text NOT NULL DEFAULT 'active' CHECK (employment_status = ANY (ARRAY[
+    'active'::text,
+    'inactive'::text,
+    'terminated'::text,
+    'on_leave'::text
+  ])),
+  salary numeric,
+  address text,
+  emergency_contact_name text,
+  emergency_contact_phone text,
+  created_at timestamp with time zone DEFAULT now(),
+  updated_at timestamp with time zone DEFAULT now(),
+  CONSTRAINT employees_pkey PRIMARY KEY (id),
+  CONSTRAINT employees_onboarding_id_fkey FOREIGN KEY (onboarding_id) REFERENCES recruitment.onboarding(id) ON DELETE CASCADE
+);
+
+-- ============================================================================
+-- SUPPORTING TABLES (Optional but useful)
+-- ============================================================================
+
+-- Application Status History (Track all status changes)
+CREATE TABLE recruitment.application_status_history (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  application_id uuid NOT NULL,
+  previous_status text,
+  new_status text NOT NULL,
+  changed_by uuid, -- References auth.users
+  change_reason text,
+  notes text,
+  created_at timestamp with time zone DEFAULT now(),
+  CONSTRAINT application_status_history_pkey PRIMARY KEY (id),
+  CONSTRAINT application_status_history_application_id_fkey FOREIGN KEY (application_id) REFERENCES recruitment.applications(id) ON DELETE CASCADE
+);
+
+-- Email Templates for notifications
+CREATE TABLE recruitment.email_templates (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  template_name text NOT NULL,
+  template_type text NOT NULL CHECK (template_type = ANY (ARRAY[
+    'application_received'::text,
+    'interview_invitation'::text,
+    'interview_reminder'::text,
+    'application_rejected'::text,
+    'offer_extended'::text,
+    'welcome_email'::text,
+    'onboarding_instructions'::text
+  ])),
+  subject_line text NOT NULL,
+  email_body text NOT NULL,
+  variables text[], -- Available template variables like {{applicant_name}}
+  is_active boolean DEFAULT true,
+  created_at timestamp with time zone DEFAULT now(),
+  updated_at timestamp with time zone DEFAULT now(),
+  CONSTRAINT email_templates_pkey PRIMARY KEY (id)
+);
+
+-- Documents storage (resumes, contracts, etc.)
+CREATE TABLE recruitment.documents (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  related_to_type text NOT NULL CHECK (related_to_type = ANY (ARRAY[
+    'application'::text,
+    'interview'::text,
+    'onboarding'::text,
+    'employee'::text
+  ])),
+  related_to_id uuid NOT NULL,
+  document_type text NOT NULL CHECK (document_type = ANY (ARRAY[
+    'resume'::text,
+    'cover_letter'::text,
+    'portfolio'::text,
+    'contract'::text,
+    'id_copy'::text,
+    'tax_forms'::text,
+    'orientation_material'::text,
+    'other'::text
+  ])),
+  file_name text NOT NULL,
+  file_url text NOT NULL, -- Supabase Storage URL
+  file_size_bytes bigint,
+  mime_type text,
+  uploaded_by uuid, -- References auth.users
+  is_confidential boolean DEFAULT false,
+  created_at timestamp with time zone DEFAULT now(),
+  CONSTRAINT documents_pkey PRIMARY KEY (id)
+);
+
+-- ============================================================================
+-- INDEXES FOR PERFORMANCE
+-- ============================================================================
+
+CREATE INDEX IF NOT EXISTS idx_job_posts_status ON recruitment.job_posts(status);
+CREATE INDEX IF NOT EXISTS idx_job_posts_department ON recruitment.job_posts(department);
+CREATE INDEX IF NOT EXISTS idx_applications_job_id ON recruitment.applications(job_id);
+CREATE INDEX IF NOT EXISTS idx_applications_status ON recruitment.applications(status);
+CREATE INDEX IF NOT EXISTS idx_applications_email ON recruitment.applications(email);
+CREATE INDEX IF NOT EXISTS idx_interview_schedules_application_id ON recruitment.interview_schedules(application_id);
+CREATE INDEX IF NOT EXISTS idx_interview_schedules_datetime ON recruitment.interview_schedules(interview_datetime);
+CREATE INDEX IF NOT EXISTS idx_onboarding_application_id ON recruitment.onboarding(application_id);
+CREATE INDEX IF NOT EXISTS idx_onboarding_status ON recruitment.onboarding(status);
+CREATE INDEX IF NOT EXISTS idx_employees_auth_user_id ON recruitment.employees(auth_user_id);
+CREATE INDEX IF NOT EXISTS idx_employees_department ON recruitment.employees(department);
+
+-- ============================================================================
+-- ROW LEVEL SECURITY (RLS)
+-- ============================================================================
+
+-- Enable RLS on all tables
+ALTER TABLE recruitment.job_posts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE recruitment.applications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE recruitment.interview_schedules ENABLE ROW LEVEL SECURITY;
+ALTER TABLE recruitment.onboarding ENABLE ROW LEVEL SECURITY;
+ALTER TABLE recruitment.employees ENABLE ROW LEVEL SECURITY;
+ALTER TABLE recruitment.application_status_history ENABLE ROW LEVEL SECURITY;
+ALTER TABLE recruitment.email_templates ENABLE ROW LEVEL SECURITY;
+ALTER TABLE recruitment.documents ENABLE ROW LEVEL SECURITY;
+
+-- ============================================================================
+-- RLS POLICIES
+-- ============================================================================
+
+-- Job Posts: Public read for active jobs, authenticated users can manage
+CREATE POLICY "Anyone can view active job posts" 
+ON recruitment.job_posts FOR SELECT 
+USING (status = 'Active');
+
+CREATE POLICY "Authenticated users can manage job posts" 
+ON recruitment.job_posts FOR ALL 
+TO authenticated 
+USING (true);
+
+-- Applications: Applicants can insert, HR can view/update
+CREATE POLICY "Anyone can submit applications" 
+ON recruitment.applications FOR INSERT 
+WITH CHECK (true);
+
+CREATE POLICY "Authenticated users can view all applications" 
+ON recruitment.applications FOR SELECT 
+TO authenticated 
+USING (true);
+
+CREATE POLICY "Authenticated users can update applications" 
+ON recruitment.applications FOR UPDATE 
+TO authenticated 
+USING (true);
+
+-- Interview Schedules: Only authenticated users (HR)
+CREATE POLICY "Authenticated users can manage interview schedules" 
+ON recruitment.interview_schedules FOR ALL 
+TO authenticated 
+USING (true);
+
+-- Onboarding: Only authenticated users (HR)
+CREATE POLICY "Authenticated users can manage onboarding" 
+ON recruitment.onboarding FOR ALL 
+TO authenticated 
+USING (true);
+
+-- Employees: Only authenticated users (HR)
+CREATE POLICY "Authenticated users can manage employees" 
+ON recruitment.employees FOR ALL 
+TO authenticated 
+USING (true);
+
+-- Supporting tables: Full access for authenticated users
+CREATE POLICY "Authenticated users can manage status history" 
+ON recruitment.application_status_history FOR ALL 
+TO authenticated 
+USING (true);
+
+CREATE POLICY "Authenticated users can manage email templates" 
+ON recruitment.email_templates FOR ALL 
+TO authenticated 
+USING (true);
+
+CREATE POLICY "Authenticated users can manage documents" 
+ON recruitment.documents FOR ALL 
+TO authenticated 
+USING (true);
+
+-- ============================================================================
+-- TRIGGERS FOR AUTOMATIC STATUS UPDATES
+-- ============================================================================
+
+-- Function to log status changes
+CREATE OR REPLACE FUNCTION recruitment.log_application_status_change()
+RETURNS TRIGGER AS $$
+BEGIN
+  IF OLD.status IS DISTINCT FROM NEW.status THEN
+    INSERT INTO recruitment.application_status_history 
+    (application_id, previous_status, new_status, changed_by, notes)
+    VALUES (NEW.id, OLD.status, NEW.status, auth.uid(), 'Status updated automatically');
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- Trigger for application status changes
+CREATE TRIGGER application_status_change_trigger
+  AFTER UPDATE ON recruitment.applications
+  FOR EACH ROW
+  EXECUTE FUNCTION recruitment.log_application_status_change();
+
+-- Function to auto-update application status when interview is scheduled
+CREATE OR REPLACE FUNCTION recruitment.update_application_on_interview_schedule()
+RETURNS TRIGGER AS $$
+BEGIN
+  UPDATE recruitment.applications 
+  SET status = 'interview_scheduled', updated_at = now()
+  WHERE id = NEW.application_id AND status NOT IN ('hired', 'rejected');
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- Trigger for interview scheduling
+CREATE TRIGGER interview_schedule_trigger
+  AFTER INSERT ON recruitment.interview_schedules
+  FOR EACH ROW
+  EXECUTE FUNCTION recruitment.update_application_on_interview_schedule();
+
+-- ============================================================================
+-- SAMPLE DATA FOR TESTING
+-- ============================================================================
+
+-- Insert sample job posts
+INSERT INTO recruitment.job_posts (title, description, requirements, department, location, posted_by) VALUES
+('Senior Frontend Developer', 'We are looking for an experienced frontend developer to join our team. You will be responsible for building user-facing features using React and TypeScript.', 'React, TypeScript, 3+ years experience', 'Engineering', 'Remote', '00000000-0000-0000-0000-000000000000'),
+('Product Manager', 'Lead product strategy and development for our core platform. Work closely with engineering and design teams.', 'Product management experience, technical background preferred', 'Product', 'San Francisco', '00000000-0000-0000-0000-000000000000'),
+('UI/UX Designer', 'Create beautiful and intuitive user experiences. Design web and mobile interfaces.', 'Figma, user research, portfolio required', 'Design', 'New York', '00000000-0000-0000-0000-000000000000');
+
+-- Insert sample email templates
+INSERT INTO recruitment.email_templates (template_name, template_type, subject_line, email_body, variables) VALUES
+('Application Received', 'application_received', 'Thank you for your application - {{job_title}}', 
+'Dear {{applicant_name}},
+
+Thank you for applying to the {{job_title}} position at our company. We have received your application and will review it shortly.
+
+Our team will be in touch within 5-7 business days if your background matches our requirements.
+
+Best regards,
+HR Team', 
+ARRAY['applicant_name', 'job_title']),
+
+('Interview Invitation', 'interview_invitation', 'Interview Invitation - {{job_title}}', 
+'Dear {{applicant_name}},
+
+We would like to invite you for an interview for the {{job_title}} position.
+
+Interview Details:
+- Date: {{interview_date}}
+- Time: {{interview_time}}
+- Method: {{interview_method}}
+- Duration: {{duration}} minutes
+
+Please confirm your availability by replying to this email.
+
+Best regards,
+{{interviewer_name}}', 
+ARRAY['applicant_name', 'job_title', 'interview_date', 'interview_time', 'interview_method', 'duration', 'interviewer_name']),
+
+('Welcome New Hire', 'welcome_email', 'Welcome to the team, {{employee_name}}!', 
+'Dear {{employee_name}},
+
+Welcome to our company! We are excited to have you join our {{department}} team as {{job_title}}.
+
+Your start date is {{start_date}}. Your manager {{manager_name}} will be in touch with onboarding details.
+
+We look forward to working with you!
+
+Best regards,
+HR Team', 
+ARRAY['employee_name', 'department', 'job_title', 'start_date', 'manager_name']);
+
+-- Grant permissions
+GRANT USAGE ON SCHEMA recruitment TO authenticated, anon;
+GRANT ALL ON ALL TABLES IN SCHEMA recruitment TO authenticated;
+GRANT SELECT ON recruitment.job_posts TO anon;
+GRANT INSERT ON recruitment.applications TO anon;
+GRANT ALL ON ALL SEQUENCES IN SCHEMA recruitment TO authenticated, anon;
+
+-- ============================================================================
+-- VIEWS FOR COMMON QUERIES
+-- ============================================================================
+
+-- View for active jobs with application count
+CREATE VIEW recruitment.active_jobs_with_stats AS
+SELECT 
+  jp.*,
+  COUNT(a.id) as application_count,
+  COUNT(CASE WHEN a.status = 'hired' THEN 1 END) as hired_count
+FROM recruitment.job_posts jp
+LEFT JOIN recruitment.applications a ON jp.id = a.job_id
+WHERE jp.status = 'Active'
+GROUP BY jp.id, jp.title, jp.description, jp.requirements, jp.department, jp.location, jp.employment_type, jp.status, jp.salary_min, jp.salary_max, jp.application_deadline, jp.posted_by, jp.created_at, jp.updated_at;
+
+-- View for applications with job details
+CREATE VIEW recruitment.applications_with_job_details AS
+SELECT 
+  a.*,
+  jp.title as job_title,
+  jp.department as job_department,
+  jp.location as job_location
+FROM recruitment.applications a
+JOIN recruitment.job_posts jp ON a.job_id = jp.id;
+
+-- View for onboarding dashboard
+CREATE VIEW recruitment.onboarding_dashboard AS
+SELECT 
+  o.*,
+  a.applicant_name,
+  a.email as applicant_email,
+  jp.title as original_job_title
+FROM recruitment.onboarding o
+JOIN recruitment.applications a ON o.application_id = a.id
+JOIN recruitment.job_posts jp ON a.job_id = jp.id;
