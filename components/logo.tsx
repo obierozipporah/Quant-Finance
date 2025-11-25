@@ -9,7 +9,7 @@ export const Logo = ({
   return (
     
     <img
-      src="/stepup-logo.png"
+      src="/quant.png"
       alt="StepUp - Elevate. Empower. Excel."
       className={cn("text-foreground h-33 w-auto", className)}
     />

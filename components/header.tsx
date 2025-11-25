@@ -10,12 +10,8 @@ const menuItems = [
   { name: "Home", href: "https://stepuphrm.com/" },
   { name: "About", href: "https://stepuphrm.com/about" },
   { name: "Features", href: "https://stepuphrm.com/main" },
-  { name: "Pricing", href: "https://stepuphrm.com/pricing" },
-  { name: "Contact", href: "https://stepuphrm.com/demo" },
-
-  { name: "Net Pay Calculator", href: "/calculator/" },
-
-  { name: "Apply For a Job", href: "/recruitment/application_portal/t2" },
+  { name: "overview", href: "https://stepuphrm.com/overview" },
+  
 ];
 
 export const HeroHeader = () => {
