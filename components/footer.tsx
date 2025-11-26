@@ -37,10 +37,10 @@ export function Footer() {
                         <h4 className="font-semibold">Product</h4>
                         <nav className="flex flex-col gap-2">
                             <Link href="#features" className="text-sm text-muted-foreground hover:text-foreground transition-colors">
-                                Features
+                                Home
                             </Link>
                             <Link href="#pricing" className="text-sm text-muted-foreground hover:text-foreground transition-colors">
-                                Pricing
+                                Features
                             </Link>
                             <Link href="#documentation" className="text-sm text-muted-foreground hover:text-foreground transition-colors">
                                 Documentation
@@ -78,7 +78,7 @@ export function Footer() {
                             <ModeToggle />
                         </div>
                         <Button asChild variant="ghost" className="justify-start">
-                            <Link href="#get-started">
+                            <Link href="/signin">
                                 <span>Get Started</span>
                                 <ChevronRight className="ml-2 size-4" />
                             </Link>

@@ -54,12 +54,16 @@ const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     description: 'You have been successfully signed in.',
   })
 
-  // Redirect based on role
-  if (userData?.role === 'admin' || userData?.role === 'manager') {
-    router.push('/dashboard/admin')
-  } else {
-    router.push('/dashboard/emp')
-  }
+ // Redirect based on role
+if (userData?.role === 'admin') {
+  router.push('/dashboard/admin')
+} else if (userData?.role === 'manager') {
+  router.push('/dashboard/manager')
+} else if (userData?.role === 'hr') {
+  router.push('/dashboard/hr')
+} else {
+  router.push('/dashboard')
+}
 }
 
 // ... (rest of the component remains the same)
@@ -71,7 +75,8 @@ const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
       transition={{ duration: 0.5 }}
       className="flex items-center justify-center min-h-screen px-4"
     >
-      <Card className="w-full max-w-md">
+      {/* remove Card border and shadow */}
+      <Card className="w-full max-w-md border-0 shadow-none bg-transparent">
         <motion.div
           whileHover={{ scale: 1.02 }}
           transition={{ type: 'spring', stiffness: 400, damping: 10 }}

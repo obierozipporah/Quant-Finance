@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { HeroHeader } from "@/components/header"
-import { Footer } from "@/components/ui/footer"
+import { Footer } from "@/components/footer"
 import { InfiniteSlider } from '@/components/motion-primitives/infinite-slider'
 import { ProgressiveBlur } from '@/components/motion-primitives/progressive-blur'
 import { ChevronRight } from 'lucide-react'
@@ -49,7 +49,7 @@ export default function HeroSection() {
                     asChild
                     size="lg"
                     className="h-12 rounded-full pl-5 pr-3 text-base">
-                    <Link href="#get-started">
+                    <Link href="/auth/signin">
                       <span className="text-nowrap">Start Trading</span>
                       <ChevronRight className="ml-1" />
                     </Link>
